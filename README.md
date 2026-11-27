@@ -10,7 +10,7 @@
 <br/><br/>
 
 [![Server Status](https://img.shields.io/badge/SERVER_STATUS-LIVE_ONLINE-10b981?style=for-the-badge&logo=serverfault&logoColor=white)](https://vc-online.xo.je/)
-[![GTAC Client](https://img.shields.io/badge/FRAMEWORK-GTA_CONNECTED-ff007f?style=for-the-badge&logo=gamepad&logoColor=white)](https://vc-online.xo.je/)
+[![GTAC Client](https://img.shields.io/badge/FRAMEWORK-GTA_CONNECTED-ff007f?style=for-the-badge&logo=gamepad&logoColor=white)](https://gtaconnected.com/)
 [![Discord](https://img.shields.io/badge/COMMUNITY-DISCORD-5865f2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/Fq5Cu8dVyp)
 [![Max Capacity](https://img.shields.io/badge/SLOTS-127_PLAYERS-00d2ff?style=for-the-badge&logo=speedtest&logoColor=black)](https://discord.gg/Fq5Cu8dVyp)
 
