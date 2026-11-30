@@ -1,0 +1,66 @@
+<server>
+
+    <servername>Liberty City Online With Missions #1</servername>
+    <game>gta:iii</game>
+    <gamemode>Missions</gamemode>
+    <serverbrowser>true</serverbrowser>
+    <maxplayers>127</maxplayers>
+    <minclientversion>1.8.0</minclientversion>
+    <duplicatenames>false</duplicatenames>
+    <timesync>true</timesync>
+    <weathersync>true</weathersync>
+
+   
+    <port>51215</port> 
+    <httpport>51215</httpport>
+    <httpserver>true</httpserver>
+
+   
+    <multithreaded>true</multithreaded>
+    <syncmethod>interval</syncmethod> 
+    <synclocalentities>true</synclocalentities>
+    <syncinterval>30</syncinterval>
+    <streaminterval>500</streaminterval>
+      <streamindistance>250</streamindistance>
+    <streamoutdistance>350</streamoutdistance>
+    <pickupstreamindistance>50</pickupstreamindistance>
+    <pickupstreamoutdistance>100</pickupstreamoutdistance>
+
+   
+    <modules>
+
+    </modules>
+
+   
+    <cvar name="traffic" value="1" />
+    <cvar name="civilians" value="1" />
+    <cvar name="defaultparkedcars" value="1" />
+    <cvar name="singleplayer" value="1" />
+   
+    <cvar name="scripts" value="1" />
+    <cvar name="gunshops" value="1" />
+    <cvar name="nametags" value="1" />
+    <cvar name="uniquestuntjumps" value="1" />
+    <cvar name="stuntjumps" value="1" />
+    <cvar name="stauntontoiletcamera" value="1" />
+    <cvar name="gates" value="1" />
+    <cvar name="trains" value="1" />
+    <cvar name="planes" value="1" />
+    
+    <cvar name="maximumwantedlevel" value="6" />
+    <cvar name="ambulances" value="1" />
+    <cvar name="defaultpickups" value="1" />
+    <cvar name="bigmap" value="1" />
+
+    <!-- Rules -->
+    <rule name="Country" value="United States" />
+    <rule name="Description" value="The First III CO-OP Storyline Mission Server Since 2021" />
+    <rule name="Website" value="https://vc-online.xo.je" />
+    <rule name="Discord-Server" value="https://discord.gg/Fq5Cu8dVyp" />
+
+   
+    <resources>
+        <resource src="III" />
+        <resource src="v-scoreboard" /> 
+    </resources>
+</server>
