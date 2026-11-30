@@ -1,5 +1,0 @@
-<meta>
-    <info author="vm10k" description="VC CO-OP Storyline" />
-    <script src="server.js" type="server" language="javascript" />
-    <script src="client.js" type="client" language="javascript" />
-</meta>
