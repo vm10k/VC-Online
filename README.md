@@ -2,7 +2,7 @@
 
 # 🌴 GTA VICE CITY & III ONLINE: CO-OP STORYLINE
 
-### ★ FULL MISSION SYNCHRONIZATION • 127-PLAYER MASSIVE OPEN WORLD ★
+### ★ FULL MISSION SYNCHRONIZATION • 127-PLAYER ★
 <br/>
 
 <img width="1672" height="941" alt="nc_homelander png (38)" src="https://github.com/user-attachments/assets/bc42842a-abba-4467-8dd7-09083520949f" />
@@ -73,7 +73,7 @@ To join the live servers and play missions with other players, follow these step
 ## 🎮 PSP Multiplayer: PPSSPP Ad-Hoc Server
 
 In addition to our PC GTAC servers, we host a dedicated **PPSSPP Ad-Hoc Server** allowing players on **PC, Android, iOS, and Steam Deck** to play the original multiplayer modes of the Stories series together online!
-
+Using aemu fork!
 <div align="center">
 
 | Title | Platform | Supported Modes | Netplay Method |
