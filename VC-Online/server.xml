@@ -14,7 +14,6 @@
     <port>51212</port>
     <httpport>51212</httpport>
     <httpserver>true</httpserver>
-    <httpurl>http://31.186.85.171:53047/</httpurl>
 
    
     <multithreaded>true</multithreaded>
