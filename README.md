@@ -2,7 +2,7 @@
 
 # 🌴 GTA VICE CITY & III ONLINE: CO-OP STORYLINE
 
-### ★ FULL MISSION SYNCHRONIZATION • 127-PLAYER ★
+### ★ CO-OP • 127-PLAYER ★
 <br/>
 
 <img width="1672" height="941" alt="nc_homelander png (38)" src="https://github.com/user-attachments/assets/bc42842a-abba-4467-8dd7-09083520949f" />
