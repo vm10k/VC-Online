@@ -38,6 +38,34 @@ addNetworkHandler("c_setHealth", function(hp, armor) {
     }
 });
 
+addNetworkHandler("c_loadSkin", (skinId) => {
+    if (typeof skinId !== "number" || skinId < 0 || skinId > 126) return;
+    try {
+        if (typeof natives.REQUEST_MODEL === 'function') natives.REQUEST_MODEL(skinId);
+    } catch (e) {}
+
+    let hasCheck = (typeof natives.HAS_MODEL_LOADED === 'function');
+    let tries = 0;
+    let timer = setInterval(() => {
+        tries++;
+        if (hasCheck) {
+            let loaded = false;
+            try { loaded = Boolean(natives.HAS_MODEL_LOADED(skinId)); } catch (e) { loaded = false; }
+            if (loaded) {
+                clearInterval(timer);
+                try { triggerNetworkEvent("s_applySavedSkin"); } catch (e) {}
+                return;
+            }
+            if (tries >= 20) {
+                clearInterval(timer);
+            }
+        } else if (tries >= 5) {
+            clearInterval(timer);
+            try { triggerNetworkEvent("s_applySavedSkin"); } catch (e) {}
+        }
+    }, 200);
+});
+
 setInterval(() => {
     if (localPlayer && localPlayer.wantedLevel > 0) {
         localPlayer.wantedLevel = 0;
@@ -79,7 +107,7 @@ addNetworkHandler("c_syncVip", (title, modelId) => {
     mHud.title = title;
     try { mHud.modelId = JSON.parse(modelId); } catch(e) { mHud.modelId = modelId; }
     mHud.active = true;
-    mHud.isRemote = false; 
+    mHud.isRemote = false;
 });
 
 addNetworkHandler("c_missionEnd", (passed, reward) => {
@@ -88,7 +116,7 @@ addNetworkHandler("c_missionEnd", (passed, reward) => {
     mHud.modelId = -1;
     mHud.currentHp = 100;
     mHud.maxHp = 100;
-    
+
     let wasLeader = (isLeaderOnMission !== false);
     isLeaderOnMission = false;
 
@@ -96,7 +124,7 @@ addNetworkHandler("c_missionEnd", (passed, reward) => {
         msyncClearRelayed();
         msyncSeen = { p: new Map(), m: new Map(), b: new Map() };
     } catch (e) {}
-    
+
     try { gta.cancelMission(true); } catch (e) {}
 
     if (!wasLeader) {
@@ -136,13 +164,13 @@ addEventHandler('onBeforeDrawHUD', function(event) {
 
     let pct = Math.max(0, Math.min(1, mHud.currentHp / mHud.maxHp));
     let w = typeof gta.width === 'number' ? gta.width : 800;
-    let startX = w - 150 - 85; 
+    let startX = w - 150 - 85;
     let y = 260;
 
     if (mHud.font) {
         mHud.font.render(mHud.title, new Vec2(startX - 12, y - 6), 0, 1.0, 0.0, 28.0, 0xFF61C2F7);
     }
-    
+
     graphics.drawRectangle(null, new Vec2(startX, y), new Vec2(150, 25), 0xFF1B5982, 0xFF1B5982, 0xFF1B5982, 0xFF1B5982);
     if (pct > 0) {
         graphics.drawRectangle(null, new Vec2(startX, y), new Vec2(150 * pct, 25), 0xFF61C2F7, 0xFF61C2F7, 0xFF61C2F7, 0xFF61C2F7);
@@ -160,13 +188,15 @@ setInterval(() => {
             if (targets.includes(p.modelIndex) && p.health > 0) {
                 if (p.health < lowestHp) {
                     lowestHp = p.health;
-                    vipPed = p; 
+                    vipPed = p;
                 }
             }
         }
         if (vipPed) {
-            let pos = vipPed.position;
-            triggerNetworkEvent("s_syncVipHealth", lowestHp, mHud.maxHp, pos.x, pos.y, pos.z);
+            try {
+                let pos = vipPed.position;
+                triggerNetworkEvent("s_syncVipHealth", lowestHp, mHud.maxHp, pos.x, pos.y, pos.z);
+            } catch (e) {}
         }
     }
 }, 500);
@@ -200,8 +230,8 @@ addNetworkHandler("c_startMission", (id) => {
     isLeaderOnMission = "starting";
 
     setTimeout(() => {
-        try { 
-            gta.startMission(id); 
+        try {
+            gta.startMission(id);
             sendDebug("MISSION_NATIVE_SUCCESS", `Mission ${id} started successfully!`);
         } catch(e) {
             sendDebug("MISSION_ERROR", e.message);
@@ -218,15 +248,15 @@ setInterval(() => {
         }
 
         if (isLeaderOnMission === "active" && gta.onMission === false) {
-            isLeaderOnMission = "checking"; 
-            
+            isLeaderOnMission = "checking";
+
             setTimeout(() => {
                 if (isLeaderOnMission !== "checking") return;
-                isLeaderOnMission = "reporting"; 
+                isLeaderOnMission = "reporting";
 
-                let passed = true; 
+                let passed = true;
                 if (!localPlayer || localPlayer.health <= 0) passed = false;
-                
+
                 try {
                     if (typeof natives.HAS_PLAYER_BEEN_ARRESTED === 'function' && natives.HAS_PLAYER_BEEN_ARRESTED(0)) {
                         passed = false;
@@ -235,7 +265,7 @@ setInterval(() => {
 
                 sendDebug("DETECTOR_RESULT", `Reporting final state. Passed = ${passed}`);
                 triggerNetworkEvent("s_missionEnded", passed);
-            }, 2000); 
+            }, 2000);
         }
     } catch(e){}
 }, 500);
@@ -245,11 +275,8 @@ const MSYNC_MAX_PER_KIND = 64;
 const MSYNC_MOVE_EPSILON = 0.5;
 const MSYNC_REMOVE_GUARD = 150.0;
 const MSYNC_PICKUP_REACH = 12.0;
-const MSYNC_BLIP_ICON = 4;
-
-const MSYNC_OBJECTIVE_MODEL = 1321;
-const MSYNC_OBJECTIVE_TYPE = 2;
-const MSYNC_OBJECTIVE_DEDUPE = 2.5;
+const MSYNC_BLIP_ICON = 0;
+const MSYNC_BLIP_COLOUR = 0xFFFF00FF;
 
 let msyncRunning = false;
 let msyncSeen = { p: new Map(), m: new Map(), b: new Map() };
@@ -257,9 +284,20 @@ let msyncSeen = { p: new Map(), m: new Map(), b: new Map() };
 let msyncRelayed = {
     markers: new Map(),
     blips: new Map(),
-    blipPickups: new Map(),
     pickups: new Map()
 };
+
+let remotePlayerBlips = new Map();
+
+function msyncIsScriptBlip(id) {
+    for (let entry of remotePlayerBlips.values()) {
+        if (entry && entry.blip && entry.blip.id === id) return true;
+    }
+    for (let blip of msyncRelayed.blips.values()) {
+        if (blip && blip.id === id) return true;
+    }
+    return false;
+}
 
 function msyncVec(pos) {
     if (!pos) return null;
@@ -325,7 +363,7 @@ function msyncCollect(kind) {
                 c: isFinite(colour) ? colour : null
             });
         } else {
-            if (el.parent) continue;
+            if (el.parent || el.attachedTo || msyncIsScriptBlip(el.id)) continue;
             out.push({ i: el.id, x: pos.x, y: pos.y, z: pos.z });
         }
     }
@@ -336,7 +374,10 @@ function msyncCollect(kind) {
 function msyncDiff(kind, current, batch) {
     let seen = msyncSeen[kind];
     let section = batch[kind];
-    let me = (localPlayer && localPlayer.position) ? localPlayer.position : null;
+    let me = null;
+    try {
+        if (localPlayer && localPlayer.health > 0) me = localPlayer.position;
+    } catch (e) { me = null; }
 
     if (me) current.sort((a, b) => msyncDistance(a, me) - msyncDistance(b, me));
     if (current.length > MSYNC_MAX_PER_KIND) current = current.slice(0, MSYNC_MAX_PER_KIND);
@@ -368,7 +409,7 @@ function msyncDiff(kind, current, batch) {
 
     seen.forEach((entry, id) => {
         if (live.has(id)) return;
-        if (me && msyncDistance(me, entry) > MSYNC_REMOVE_GUARD) return;
+        if (kind !== "b" && me && msyncDistance(me, entry) > MSYNC_REMOVE_GUARD) return;
         seen.delete(id);
         section.r.push(id);
     });
@@ -402,10 +443,6 @@ function msyncDestroyLocal(map) {
 function msyncClearRelayed() {
     msyncDestroyLocal(msyncRelayed.markers);
     msyncDestroyLocal(msyncRelayed.blips);
-    msyncRelayed.blipPickups.forEach(tracked => {
-        try { if (tracked && tracked.el) destroyElement(tracked.el); } catch (e) {}
-    });
-    msyncRelayed.blipPickups.clear();
     msyncRelayed.pickups.clear();
 }
 
@@ -428,7 +465,7 @@ function msyncProbe() {
     try {
         let list = msyncPool("p");
         if (Array.isArray(list)) {
-            let myPos = (localPlayer && localPlayer.position) ? localPlayer.position : null;
+            let myPos = (localPlayer && localPlayer.health > 0) ? localPlayer.position : null;
             list.slice(0, 4).forEach(el => {
                 let model = Number(el.modelIndex);
                 let ptype = Number(el.pickupType);
@@ -503,7 +540,7 @@ function msyncApplyBlips(list) {
 
             let blip = map.get(raw.i);
             if (!blip) {
-                try { blip = gta.createBlip(new Vec3(pos.x, pos.y, pos.z), MSYNC_BLIP_ICON, 2, 0); } catch (e) { blip = null; }
+                try { blip = gta.createBlip(new Vec3(pos.x, pos.y, pos.z), MSYNC_BLIP_ICON, 2, MSYNC_BLIP_COLOUR); } catch (e) { blip = null; }
                 if (blip) {
                     try { blip.streamInDistance = 99999999; } catch (e) {}
                     try { blip.streamOutDistance = 99999999; } catch (e) {}
@@ -514,8 +551,6 @@ function msyncApplyBlips(list) {
             if (blip) {
                 try { blip.position = new Vec3(pos.x, pos.y, pos.z); } catch (e) {}
             }
-
-            msyncEnsureObjectivePickup(raw.i, pos);
         });
     }
 
@@ -524,33 +559,6 @@ function msyncApplyBlips(list) {
         try { destroyElement(el); } catch (e) {}
         map.delete(id);
     });
-
-    msyncRelayed.blipPickups.forEach((tracked, id) => {
-        if (live.has(id)) return;
-        try { if (tracked && tracked.el) destroyElement(tracked.el); } catch (e) {}
-        msyncRelayed.blipPickups.delete(id);
-    });
-}
-
-function msyncEnsureObjectivePickup(id, pos) {
-    let tracked = msyncRelayed.blipPickups.get(id);
-
-    if (tracked) {
-        tracked.x = pos.x; tracked.y = pos.y; tracked.z = pos.z;
-        try { if (tracked.el) tracked.el.position = new Vec3(pos.x, pos.y, pos.z); } catch (e) {}
-        return;
-    }
-
-    for (let p of msyncRelayed.pickups.values()) {
-        if (msyncDistance(p, pos) < MSYNC_OBJECTIVE_DEDUPE) return;
-    }
-
-    let pickup = null;
-    try {
-        pickup = gta.createPickup(MSYNC_OBJECTIVE_MODEL, new Vec3(pos.x, pos.y, pos.z), MSYNC_OBJECTIVE_TYPE);
-    } catch (e) { pickup = null; }
-
-    if (pickup) msyncRelayed.blipPickups.set(id, { el: pickup, x: pos.x, y: pos.y, z: pos.z });
 }
 
 function msyncApplyPickups(list) {
@@ -599,21 +607,8 @@ setInterval(() => {
 
 setInterval(() => {
     try {
-        msyncRelayed.blipPickups.forEach(tracked => {
-            if (!tracked) return;
-            let collected = false;
-            try { collected = (tracked.el === null || tracked.el === undefined || tracked.el.collected === true); } catch (e) { collected = false; }
-            if (!collected) return;
-
-            try { if (tracked.el) destroyElement(tracked.el); } catch (e) {}
-            tracked.el = null;
-            try {
-                tracked.el = gta.createPickup(MSYNC_OBJECTIVE_MODEL, new Vec3(tracked.x, tracked.y, tracked.z), MSYNC_OBJECTIVE_TYPE);
-            } catch (e) { tracked.el = null; }
-        });
-
         if (msyncRelayed.pickups.size === 0) return;
-        if (!localPlayer || !localPlayer.position) return;
+        if (!localPlayer || localPlayer.health <= 0) return;
 
         let live = msyncCollect("p");
         let myPos = localPlayer.position;
@@ -719,7 +714,7 @@ addNetworkHandler("c_eject", function() {
     }
 });
 
-let activeEnteredSeats = new Map(); 
+let activeEnteredSeats = new Map();
 
 function getPedActualSeat(ped, vehicle, eventSeat) {
     if (!ped) return (eventSeat !== undefined && eventSeat !== null) ? eventSeat : 0;
@@ -727,7 +722,7 @@ function getPedActualSeat(ped, vehicle, eventSeat) {
     if (typeof ped.seat === 'number' && ped.seat >= 0 && ped.seat < 9) {
         return ped.seat;
     }
-    
+
     if (vehicle) {
         try {
             let occupants = vehicle.getOccupants();
@@ -740,7 +735,7 @@ function getPedActualSeat(ped, vehicle, eventSeat) {
             }
         } catch(e) {}
     }
-    
+
     let resolvedSeat = (eventSeat !== undefined && eventSeat !== null) ? eventSeat : 0;
     if (resolvedSeat === 0 && vehicle) {
         try {
@@ -753,7 +748,7 @@ function getPedActualSeat(ped, vehicle, eventSeat) {
                         break;
                     }
                 }
-                
+
                 if (driverOcc && driverOcc.id !== ped.id) {
                     let occupiedSeats = occupants.map(o => o.seat);
                     for (let i = 1; i < 9; i++) {
@@ -766,7 +761,7 @@ function getPedActualSeat(ped, vehicle, eventSeat) {
             }
         } catch(e) {}
     }
-    
+
     return resolvedSeat;
 }
 
@@ -780,29 +775,31 @@ addNetworkHandler("s_activeClients", (listStr) => {
 setInterval(() => { triggerNetworkEvent("c_heartbeat"); }, 1000);
 
 setInterval(() => {
-    if (!localClient || !localPlayer) return;
-    let myPos = localPlayer.position;
-    let yieldTraffic = false;
-    let clients = getClients();
-    
-    for (let c of clients) {
-        if (c === localClient || !c.player || !activePlayers.includes(c.index)) continue; 
-        if (c.player.position.distance(myPos) < 100.0) {
-            if (c.index < localClient.index) {
-                yieldTraffic = true;
-                break; 
+    try {
+        if (!localClient || !localPlayer || localPlayer.health <= 0) return;
+        let myPos = localPlayer.position;
+        let yieldTraffic = false;
+        let clients = getClients();
+
+        for (let c of clients) {
+            if (c === localClient || !c.player || !activePlayers.includes(c.index)) continue;
+            if (c.player.position.distance(myPos) < 100.0) {
+                if (c.index < localClient.index) {
+                    yieldTraffic = true;
+                    break;
+                }
             }
         }
-    }
 
-    if (yieldTraffic !== trafficYielded) {
-        trafficYielded = yieldTraffic;
-        let density = yieldTraffic ? 0.5 : 1.0; 
-        try {
-            natives.SET_CAR_DENSITY_MULTIPLIER(density);
-            natives.SET_PED_DENSITY_MULTIPLIER(density);
-        } catch(e) {}
-    }
+        if (yieldTraffic !== trafficYielded) {
+            trafficYielded = yieldTraffic;
+            let density = yieldTraffic ? 0.5 : 1.0;
+            try {
+                natives.SET_CAR_DENSITY_MULTIPLIER(density);
+                natives.SET_PED_DENSITY_MULTIPLIER(density);
+            } catch(e) {}
+        }
+    } catch (e) {}
 }, 2000);
 
 addNetworkHandler("c_set100Percent", () => {
@@ -871,30 +868,30 @@ try {
 } catch (e) {}
 
 bindKey(SDLK_g, KEYSTATE_DOWN, () => {
-    if (!isPassengerGEnabled || !localPlayer || localPlayer.vehicle) return; 
-    
-    let nearestVeh = null;
-    let minDist = 6.0; 
-    
-    for (let v of getVehicles()) {
-        let dist = v.position.distance(localPlayer.position);
-        if (dist < minDist) {
-            minDist = dist;
-            nearestVeh = v;
-        }
-    }
-    
-    if (nearestVeh) {
-        let singleSeaters = [131, 132];
-        if (singleSeaters.includes(nearestVeh.modelIndex)) {
-            if(typeof gta.smallMessage === 'function') gta.smallMessage("This vehicle has no passenger seats!", 3000, 1);
-            return;
+    if (!isPassengerGEnabled || !localPlayer || localPlayer.vehicle) return;
+
+    try {
+        let nearestVeh = null;
+        let minDist = 6.0;
+
+        for (let v of getVehicles()) {
+            let dist = v.position.distance(localPlayer.position);
+            if (dist < minDist) {
+                minDist = dist;
+                nearestVeh = v;
+            }
         }
 
-        try {
+        if (nearestVeh) {
+            let singleSeaters = [131, 132];
+            if (singleSeaters.includes(nearestVeh.modelIndex)) {
+                if(typeof gta.smallMessage === 'function') gta.smallMessage("This vehicle has no passenger seats!", 3000, 1);
+                return;
+            }
+
             let targetSeat = -1;
-            let occupants = nearestVeh.getOccupants(); 
-            
+            let occupants = nearestVeh.getOccupants();
+
             for (let i = 1; i <= 8; i++) {
                 let seatTaken = false;
                 for (let occ of occupants) {
@@ -908,24 +905,22 @@ bindKey(SDLK_g, KEYSTATE_DOWN, () => {
                     break;
                 }
             }
-            
+
             if (targetSeat !== -1) {
-                localPlayer.warpIntoVehicle(nearestVeh, targetSeat); 
+                localPlayer.warpIntoVehicle(nearestVeh, targetSeat);
                 activeEnteredSeats.set(localPlayer.id, { vehicleId: nearestVeh.id, seat: targetSeat });
                 triggerNetworkEvent("OnPedEnteringVehicleEx", localPlayer.id, nearestVeh.id, targetSeat);
                 setTimeout(() => { triggerNetworkEvent("OnPedEnteredVehicleEx", localPlayer.id, nearestVeh.id, targetSeat); }, 20);
             } else {
                 if(typeof gta.smallMessage === 'function') gta.smallMessage("Vehicle is full!", 3000, 1);
             }
-        } catch(e) {}
-    }
+        }
+    } catch(e) {}
 });
 
 setTimeout(() => {
     triggerNetworkEvent("c_requestSpawn");
 }, 1000);
-
-let remotePlayerBlips = new Map();
 
 function getStreamedClientPed(clientId) {
     try {
@@ -946,7 +941,13 @@ addNetworkHandler("c_syncPlayerBlips", (json) => {
     try { list = JSON.parse(json); } catch (e) { return; }
     if (!Array.isArray(list)) return;
 
-    let myPos = (typeof localPlayer !== "undefined" && localPlayer && localPlayer.position) ? localPlayer.position : null;
+    let myPos = null;
+    try {
+        if (typeof localPlayer !== "undefined" && localPlayer && localPlayer.health > 0) {
+            myPos = localPlayer.position;
+        }
+    } catch (e) { myPos = null; }
+
     let aliveIds = new Set();
 
     list.forEach(p => {
