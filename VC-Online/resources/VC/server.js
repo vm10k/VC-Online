@@ -80,13 +80,12 @@ function loadDatabase() {
         }
 
         if (text) {
-            
             let str = String(text).replace(/^\uFEFF/, '').replace(/\u0000/g, '').trim();
             let rootStart = str.indexOf("<Root>");
             let rootEnd = str.lastIndexOf("</Root>");
-            
+
             if (rootStart !== -1 && rootEnd !== -1) {
-                str = str.substring(rootStart, rootEnd + 7); 
+                str = str.substring(rootStart, rootEnd + 7);
             }
 
             let lines = str.split("\n");
@@ -106,7 +105,7 @@ function loadDatabase() {
                         if (isNaN(wallet)) wallet = 0;
                         if (isNaN(skin)) skin = -1;
                         let weaponsStr = weaponsMatch ? weaponsMatch[1] : "";
-                        
+
                         let inventory = [];
                         if (weaponsStr) {
                             let parts = weaponsStr.split(";");
@@ -131,7 +130,7 @@ function loadDatabase() {
             console.log(`[DB SUCCESS] Loaded XML records: ${Object.keys(playerDB).length}`);
         } else {
             playerDB = {};
-            dbLoadedSuccessfully = true; 
+            dbLoadedSuccessfully = true;
             console.log(`[DB] Fresh database will be created on save.`);
         }
     } catch (e) {
@@ -142,28 +141,28 @@ function loadDatabase() {
 loadDatabase();
 
 function saveDatabase() {
-    if (!dbLoadedSuccessfully) return; 
+    if (!dbLoadedSuccessfully) return;
     try {
         let xmlLines = [
             "<!-- SHIELD_PADDING_SHIELD_PADDING_SHIELD_PADDING_SHIELD_PADDING_SHIELD_PADDING_SHIELD -->",
             "<Root>"
         ];
-        
+
         for (let key in playerDB) {
             let p = playerDB[key];
             let name = p.name || key;
             let wallet = p.wallet || 0;
             let skin = p.skin !== undefined ? p.skin : -1;
             let weaponsStr = "";
-            
+
             if (p.inventory && p.inventory.length > 0) {
                 weaponsStr = p.inventory.map(w => `${w.id},${w.ammo}`).join(";");
             }
-            
+
             xmlLines.push(`\t<Player name="${name}" wallet="${wallet}" skin="${skin}" weapons="${weaponsStr}" />`);
         }
         xmlLines.push("</Root>");
-        
+
         let output = xmlLines.join("\n");
 
         writeTextFileSafe(TEMP_FILE, output);
@@ -196,6 +195,17 @@ function clientIsHere(client) {
     return false;
 }
 
+function getRandomSkin() {
+    let ranges = {
+        1: { min: 0, max: 126 },
+        2: { min: 11, max: 106 },
+        3: { min: 7, max: 299 }
+    };
+    let currentGame = (typeof server !== "undefined" && server.game) ? server.game : 2;
+    let r = ranges[currentGame] || { min: 11, max: 106 };
+    return Math.floor(Math.random() * (r.max - r.min + 1)) + r.min;
+}
+
 function ensurePlayer(client) {
     if (!client || !client.name) return null;
 
@@ -203,24 +213,23 @@ function ensurePlayer(client) {
     if (!playerDB[key] || typeof playerDB[key] !== "object") {
         playerDB[key] = { name: client.name, wallet: 0, inventory: [], skin: -1 };
     }
-    if (playerDB[key].skin === undefined || playerDB[key].skin === -1) {
+    let parsedSkin = parseInt(playerDB[key].skin);
+    if (isNaN(parsedSkin) || parsedSkin < 0 || parsedSkin > 187) {
         playerDB[key].skin = getRandomSkin();
+    } else {
+        playerDB[key].skin = parsedSkin;
     }
     if (!Array.isArray(playerDB[key].inventory)) playerDB[key].inventory = [];
+    if (typeof playerDB[key].wallet !== "number" || !isFinite(playerDB[key].wallet)) playerDB[key].wallet = 0;
     return playerDB[key];
 }
 
-function getRandomSkin() {
-    let ranges = {
-        1: { min: 9, max: 80 },
-        2: { min: 11, max: 187 },
-        3: { min: 7, max: 299 }
-    };
-    let currentGame = (typeof server !== "undefined" && server.game) ? server.game : 2;
-    let r = ranges[currentGame] || { min: 11, max: 187 };
-    return Math.floor(Math.random() * (r.max - r.min + 1)) + r.min;
+function getSafeSpawnSkin(client) {
+    let pData = ensurePlayer(client);
+    if (!pData) return 0;
+    return (pData.skin >= 0 && pData.skin <= 7) ? pData.skin : 0;
 }
- 
+
 const GENERAL_SPAWNS = [
     { pos: new Vec3(-247.606, -491.519, 11.201), heading: 0 },
     { pos: new Vec3(565.498, 530.397, 12.050), heading: 1.647 },
@@ -269,8 +278,8 @@ function safeGetOccupants(vehicle) {
 }
 
 function getDistance3D(v1, v2) {
-    let dx = v1.x - v2.x; 
-    let dy = v1.y - v2.y; 
+    let dx = v1.x - v2.x;
+    let dy = v1.y - v2.y;
     let dz = v1.z - v2.z;
     return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
@@ -289,33 +298,33 @@ function getNearestSpawn(deathPos) {
 addEventHandler("onPlayerJoin", function(event, client) {
     if (!client) return;
     ensurePlayer(client);
+    wipeAllPlayerVehicles(client.name);
     message(`${client.name} joined the server.`, 0x00FF00FF);
 });
 
 addNetworkHandler("c_requestSpawn", (client) => {
     if (!client) return;
-    let pData = ensurePlayer(client);
-    let skinId = (pData && pData.skin !== undefined && pData.skin !== -1) ? pData.skin : getRandomSkin();
-        
+    if (client.player) return;
+    let skinId = getSafeSpawnSkin(client);
+
     let spawnData = GENERAL_SPAWNS[14];
     spawnPlayer(client, spawnData.pos, spawnData.heading, skinId);
-    
+
     if (client.player) {
         client.player.dimension = 0;
         client.player.interior = 0;
     }
     fadeCamera(client, true, 1.0);
     triggerNetworkEvent("c_forceUnlockControl", client);
-    console.log(`[SPAWN] Ready handshake spawn complete for ${client.name} (Dim 0, Int 0)`);
+    console.log(`[SPAWN] Ready handshake spawn complete for ${client.name} (Dim 0, Int 0, base skin ${skinId})`);
 });
 
 addCommandHandler("spawn", (cmd, params, client) => {
     if (!client) return;
-    let pData = ensurePlayer(client);
-    let skinId = (pData && pData.skin !== undefined && pData.skin !== -1) ? pData.skin : getRandomSkin();
+    let skinId = getSafeSpawnSkin(client);
     let spawnData = GENERAL_SPAWNS[14];
     spawnPlayer(client, spawnData.pos, spawnData.heading, skinId);
-    
+
     if (client.player) {
         client.player.dimension = 0;
         client.player.interior = 0;
@@ -330,10 +339,9 @@ addEventHandler("onPedSpawn", function(event, ped) {
     let client = getClientFromPlayerElement(ped);
     if (!client) return;
 
-    let key = client.name.toLowerCase();
     let pData = ensurePlayer(client);
     if (!pData) return;
-    
+
     triggerNetworkEvent("c_forceUnlockControl", client);
 
     setTimeout(() => {
@@ -342,12 +350,22 @@ addEventHandler("onPedSpawn", function(event, ped) {
         triggerNetworkEvent("c_setHealth", client, 100.0, 100.0);
         triggerNetworkEvent("setMoney", client, pData.wallet);
         triggerNetworkEvent("c_syncWeps", client, JSON.stringify(pData.inventory));
+        if (pData.skin > 7 && pData.skin <= 187) {
+            triggerNetworkEvent("c_loadSkin", client, pData.skin);
+        }
         triggerNetworkEvent("c_showHelp", client, 1);
-        
+
         setTimeout(() => {
             if (clientIsHere(client) && client.player) triggerNetworkEvent("c_showHelp", client, 2);
         }, 6000);
     }, 1500);
+});
+
+addNetworkHandler("s_applySavedSkin", (client) => {
+    if (!client || !client.player) return;
+    let pData = ensurePlayer(client);
+    if (!pData || pData.skin < 0 || pData.skin > 187) return;
+    try { client.player.modelIndex = pData.skin; } catch (e) {}
 });
 
 addEventHandler("onPedWasted", function(event, ped) {
@@ -355,7 +373,6 @@ addEventHandler("onPedWasted", function(event, ped) {
     let client = getClientFromPlayerElement(ped);
     if (!client) return;
 
-    let pData = ensurePlayer(client);
     let deathPos = ped.position;
     message(`${client.name} died.`, 0xFF0000FF);
     triggerNetworkEvent("c_resetWanted", client);
@@ -363,10 +380,10 @@ addEventHandler("onPedWasted", function(event, ped) {
     setTimeout(() => {
         if (clientIsHere(client)) {
             let spawnData = getNearestSpawn(deathPos);
-            let skinId = (pData && pData.skin !== undefined && pData.skin !== -1) ? pData.skin : getRandomSkin();
+            let skinId = getSafeSpawnSkin(client);
 
             spawnPlayer(client, spawnData.pos, spawnData.heading, skinId);
-            
+
             if (client.player) {
                 client.player.dimension = 0;
                 client.player.interior = 0;
@@ -390,10 +407,6 @@ addEventHandler("onPlayerQuit", function(event, client, quitReason) {
     playerTempVehicles.delete(client.name.toLowerCase());
     activeClientsMap.delete(client.index);
 
-    if (playerBlips.has(client.index)) {
-        try { destroyElement(playerBlips.get(client.index)); } catch(e) {}
-        playerBlips.delete(client.index);
-    }
     saveDatabase();
 });
 
@@ -457,12 +470,14 @@ addCommandHandler("skin", (cmd, params, client) => {
     if (!pData) return;
 
     let skinId = parseInt(params);
-    if (isNaN(skinId)) return messageClient("Usage: /skin [ID]", client, 0xFF0000FF);
-
-    if (skinId < 0 || skinId > 187) return messageClient("Skin ID must be between 0 and 187.", client, 0xFF0000FF);
+    if (isNaN(skinId) || skinId < 0 || skinId > 187) return messageClient("Usage: /skin [0-187]", client, 0xFF0000FF);
 
     pData.skin = skinId;
-    try { client.player.modelIndex = skinId; } catch (e) {}
+    if (skinId <= 7) {
+        try { client.player.modelIndex = skinId; } catch (e) {}
+    } else {
+        triggerNetworkEvent("c_loadSkin", client, skinId);
+    }
     messageClient(`Skin changed to ${skinId} and saved!`, client, 0x00FF00FF);
 });
 
@@ -492,14 +507,14 @@ addCommandHandler("givemoney", (cmd, params, client) => {
 
 addCommandHandler("hp", (cmd, params, client) => {
     if (!client || !client.player) return;
-    let amount = parseInt(params); if (isNaN(amount)) amount = 250; 
+    let amount = parseInt(params); if (isNaN(amount)) amount = 250;
     triggerNetworkEvent("c_setHealth", client, amount, client.player.armour);
     messageClient(`Health set to ${amount}.`, client, 0x00FF00FF);
 });
 
 addCommandHandler("health", (cmd, params, client) => {
     if (!client || !client.player) return;
-    let amount = parseInt(params); if (isNaN(amount)) amount = 250; 
+    let amount = parseInt(params); if (isNaN(amount)) amount = 250;
     triggerNetworkEvent("c_setHealth", client, amount, client.player.armour);
 });
 
@@ -519,7 +534,7 @@ addCommandHandler("goto", (cmd, params, client) => {
     if (!client || !client.player) return;
     let target = findPlayer(params);
     if (!target || !target.player) return messageClient("Player not found or not spawned.", client, 0xFF0000FF);
-    
+
     let sData = getMissionSession(target);
     if (sData) {
         let anims = MISSION_ANIMATIONS[sData.session.missionId] || [];
@@ -534,7 +549,7 @@ addCommandHandler("goto", (cmd, params, client) => {
     client.player.dimension = target.player.dimension;
     message(`${client.name} teleported to ${target.name}`, 0xFFFF00FF);
 });
- 
+
 const VC_VEHICLES = [
     "landstalker", "idaho", "stinger", "linerunner", "perennial", "sentinel", "rio", "firetruck", "trashmaster", "stretch",
     "manana", "infernus", "voodoo", "pony", "mule", "cheetah", "ambulance", "fbiwashington", "moonbeam", "esperanto",
@@ -554,7 +569,7 @@ let playerTempVehicles = new Map();
 function wipeAllPlayerVehicles(clientName) {
     let key = clientName.toLowerCase();
     let vehIDs = playerTempVehicles.get(key);
-    
+
     if (vehIDs && vehIDs.length > 0) {
         vehIDs.forEach(id => {
             let veh = getElementFromId(id);
@@ -563,7 +578,7 @@ function wipeAllPlayerVehicles(clientName) {
             }
         });
         playerTempVehicles.set(key, []);
-        return true; 
+        return true;
     }
     return false;
 }
@@ -694,7 +709,7 @@ const MISSION_TARGETS = {
     ],
     25: { name: 'Kent Pauls Health:', modelId: 186 },
     26: { name: 'Candy Suxx Health:', modelId: 110 },
-    27: { name: 'Hilarys Health:', modelId: 111 },     
+    27: { name: 'Hilarys Health:', modelId: 111 },
     50: { name: 'Sonnys Health:', modelId: 115 },
     51: { name: 'Traitors Health:', modelId: 154 }
 };
@@ -706,20 +721,21 @@ class MissionSession {
         this.missionId = missionId;
         this.active = false;
         this.pollTimer = null;
-        this.vipSpawned = false; 
+        this.vipSpawned = false;
     }
 
     start() {
         this.active = true;
+        msyncEnd(this);
         this.leader.setData("mission", this);
-        activeMissions.push(this); 
-        
+        activeMissions.push(this);
+
         let mateNames = this.teammates.map(t => t.name).join(", ");
-        let startMsg = mateNames.length > 0 
-            ? `${this.leader.name} started Mission ${this.missionId} with ${mateNames}.` 
+        let startMsg = mateNames.length > 0
+            ? `${this.leader.name} started Mission ${this.missionId} with ${mateNames}.`
             : `${this.leader.name} started Mission ${this.missionId}.`;
         message(startMsg, 0xFFFF00FF);
-        
+
         let anims = MISSION_ANIMATIONS[this.missionId] || [];
         this.teammates.forEach(t => triggerNetworkEvent("c_missionAnims", t, anims, true));
 
@@ -735,14 +751,14 @@ class MissionSession {
             setTimeout(() => {
                 if (!this.active || !clientIsHere(this.leader) || !this.leader.player) return;
                 let pos = this.leader.player.position;
-                
+
                 this.teammates.forEach((t, i) => {
                     if (!t.player) return;
                     let wasInVehicle = false;
                     try {
                         if (t.player.vehicle) {
                             wasInVehicle = true;
-                            triggerNetworkEvent("c_eject", t); 
+                            triggerNetworkEvent("c_eject", t);
                         }
                     } catch (e) {}
 
@@ -751,14 +767,14 @@ class MissionSession {
                     setTimeout(() => {
                         try {
                             if (!this.active || !clientIsHere(t) || !t.player) return;
-                            
+
                             t.player.position = new Vec3(pos.x + (2 * (i + 1)), pos.y + 2, pos.z + 1);
                             t.player.interior = this.leader.player.interior;
                             t.player.dimension = this.leader.player.dimension;
-                            
+
                             triggerNetworkEvent("c_giveWep", t, 23, 1000);
                             fadeCamera(t, true, 2.0);
-                            
+
                             let vip = MISSION_TARGETS[this.missionId];
                             if (vip) {
                                 let title = Array.isArray(vip) ? "Robbery Team" : vip.name;
@@ -771,7 +787,7 @@ class MissionSession {
                         }
                     }, safeDelay);
                 });
-            }, 10000); 
+            }, 10000);
         }
 
         this.pollTimer = setInterval(() => this.poll(), 1500);
@@ -921,7 +937,7 @@ class MissionSession {
 
 addCommandHandler("mission", (cmd, params, client) => {
     if (getMissionSession(client)) return messageClient("You are already on a mission.", client, 0xFF0000FF);
-    
+
     let args = (params || "").trim().split(/\s+/);
     let id = parseInt(args[0]);
     if (isNaN(id) || id <= 0) return messageClient("Usage: /mission [ID] [Player1] [Player2]...", client, 0xFF0000FF);
@@ -946,8 +962,8 @@ addCommandHandler("cancelmission", (cmd, params, client) => {
         return messageClient("You are not on a mission.", client, 0xFF0000FF);
     }
 
-    if (sData.isLeader) sData.session.cancel(); 
-    else sData.session.removeTeammate(client); 
+    if (sData.isLeader) sData.session.cancel();
+    else sData.session.removeTeammate(client);
 });
 
 addCommandHandler("msync", (cmd, params, client) => {
@@ -993,7 +1009,7 @@ addCommandHandler("onmission", (cmd, params, client) => {
     let target = findPlayer(params) || client;
     let sData = getMissionSession(target);
     if (!sData) return messageClient(`${target.name} is not on a mission.`, client, 0xFFFF00FF);
-    
+
     let s = sData.session;
     let teammateNames = s.teammates.map(t => t.name).join(", ") || "None";
     messageClient(`[MISSION] Leader: ${s.leader.name} | Mission: ${s.missionId} | Crew: ${teammateNames}`, client, 0xFFFF00FF);
@@ -1002,8 +1018,8 @@ addCommandHandler("onmission", (cmd, params, client) => {
 addNetworkHandler("s_missionEnded", (client, passed) => {
     let sData = getMissionSession(client);
     if (sData && sData.isLeader) {
-        if (passed) sData.session.finish(); 
-        else sData.session.fail("Mission objectives failed."); 
+        if (passed) sData.session.finish();
+        else sData.session.fail("Mission objectives failed.");
     }
 });
 
@@ -1062,6 +1078,12 @@ function msyncGetState(client) {
 }
 
 function msyncBegin(leader) {
+    let stale = missionSyncs.get(leader.index);
+    if (stale) {
+        stale.pickups.forEach(tracked => { try { destroyElement(tracked.element); } catch (e) {} });
+        missionSyncs.delete(leader.index);
+    }
+
     let state = {
         pickups: new Map(),
         markers: new Map(),
@@ -1192,7 +1214,7 @@ function msyncEnd(session) {
 
     session.teammates.forEach(t => {
         if (!t || !clientIsHere(t)) return;
-        triggerNetworkEvent("c_msyncState", t, '{"p":[],"m":[],"b":[]}');
+        try { triggerNetworkEvent("c_msyncState", t, '{"p":[],"m":[],"b":[]}'); } catch (e) {}
     });
 }
 
@@ -1267,12 +1289,12 @@ setInterval(() => {
 
     peds.forEach(ped => {
         if (!ped || ped.isType(ELEMENT_PLAYER)) return;
-        
+
         let isTarget = false;
         for (let mId in MISSION_TARGETS) {
             let targetData = MISSION_TARGETS[mId];
             let vips = Array.isArray(targetData) ? targetData : [targetData];
-            
+
             vips.forEach(vip => {
                 if (vip.modelId === ped.modelIndex) isTarget = true;
             });
@@ -1371,11 +1393,11 @@ setInterval(() => {
                 toDestroy.add(veh2);
             }
         }
-    } 
+    }
 
     toDestroy.forEach(veh => { try { destroyElement(veh); } catch(e) {} });
 }, 77);
- 
+
 const BLIP_COLORS = [0xFF0000FF, 0x00FF00FF, 0x0000FFFF, 0xFFFF00FF, 0xFF00FFFF, 0x00FFFFFF, 0xFF8800FF];
 
 setInterval(() => {
@@ -1397,7 +1419,10 @@ setInterval(() => {
             });
         }
 
-        triggerNetworkEvent("c_syncPlayerBlips", null, JSON.stringify(list));
+        let payload = JSON.stringify(list);
+        for (let c of clients) {
+            if (c) triggerNetworkEvent("c_syncPlayerBlips", c, payload);
+        }
     } catch (e) {}
 }, 400);
 
@@ -1414,11 +1439,9 @@ setTimeout(() => {
         let clients = getClients();
         clients.forEach(client => {
             if (client && !client.player) {
-                let pData = ensurePlayer(client);
-                if (!pData) return;
-
+                let skinId = getSafeSpawnSkin(client);
                 let spawnData = GENERAL_SPAWNS[14];
-                spawnPlayer(client, spawnData.pos, spawnData.heading, pData.skin);
+                spawnPlayer(client, spawnData.pos, spawnData.heading, skinId);
                 if (client.player) {
                     client.player.dimension = 0;
                     client.player.interior = 0;
@@ -1428,7 +1451,7 @@ setTimeout(() => {
             }
         });
     } catch (e) {}
-}, 3000); 
+}, 3000);
 
 let activeClientsMap = new Map();
 addNetworkHandler("c_heartbeat", (client) => {
@@ -1451,7 +1474,10 @@ setInterval(() => {
         if (!liveIndexes.has(index)) activeClientsMap.delete(index);
     });
 
-    triggerNetworkEvent("s_activeClients", null, JSON.stringify(activeList));
+    let payload = JSON.stringify(activeList);
+    clients.forEach(c => {
+        if (c) triggerNetworkEvent("s_activeClients", c, payload);
+    });
 }, 2000);
 
 addCommandHandler("set100", (cmd, params, client) => {
@@ -1462,25 +1488,25 @@ addCommandHandler("set100", (cmd, params, client) => {
 
 addEvent("OnPedEnteredSphereEx", 2);
 addEvent("OnPedExitedSphereEx", 2);
-addEvent("OnPedEnteredVehicleEx", 3);     
-addEvent("OnPedExitedVehicleEx", 1);      
-addEvent("OnPedEnteringVehicleEx", 3);    
-addEvent("OnPedExitingVehicleEx", 3);     
-addEvent("OnPedEnterSniperMode", 1);      
-addEvent("OnPedExitSniperMode", 1);       
-addEvent("OnPedChangeWeapon", 3);         
-addEvent("OnPedChangeAmmo", 3);           
-addEvent("OnPedDeathEx", 1);              
-addEvent("OnPlayerDeathEx", 1);           
-addEvent("OnPickupPickedUp", 2);          
-addEvent("OnVehicleLightsChanged", 2);    
-addEvent("OnVehicleSirenChanged", 2);     
-addEvent("OnVehicleLockChanged", 2);      
-addEvent("OnVehicleTaxiLightChanged", 2);  
-addEvent("OnVehicleHealthChanged", 3);    
-addEvent("OnVehicleHazardLightsChanged", 2);   
-addEvent("OnVehicleInteriorLightChanged", 2); 
-addEvent("OnPlayerMapLoaded", 2);         
+addEvent("OnPedEnteredVehicleEx", 3);
+addEvent("OnPedExitedVehicleEx", 1);
+addEvent("OnPedEnteringVehicleEx", 3);
+addEvent("OnPedExitingVehicleEx", 3);
+addEvent("OnPedEnterSniperMode", 1);
+addEvent("OnPedExitSniperMode", 1);
+addEvent("OnPedChangeWeapon", 3);
+addEvent("OnPedChangeAmmo", 3);
+addEvent("OnPedDeathEx", 1);
+addEvent("OnPlayerDeathEx", 1);
+addEvent("OnPickupPickedUp", 2);
+addEvent("OnVehicleLightsChanged", 2);
+addEvent("OnVehicleSirenChanged", 2);
+addEvent("OnVehicleLockChanged", 2);
+addEvent("OnVehicleTaxiLightChanged", 2);
+addEvent("OnVehicleHealthChanged", 3);
+addEvent("OnVehicleHazardLightsChanged", 2);
+addEvent("OnVehicleInteriorLightChanged", 2);
+addEvent("OnPlayerMapLoaded", 2);
 
 addNetworkHandler("OnPedEnteredVehicleEx", function (client, pedId, vehicleId, seat) {
     let ped = getElementFromId(pedId);
